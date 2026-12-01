@@ -1,0 +1,288 @@
+/* ========================================
+   MEREDITH MEDINA BOUTIQUE
+   Inicio de sesión
+   ======================================== */
+
+.login-body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 40px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #F7F3EE;
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #242124;
+}
+
+.login-contenedor {
+    width: 100%;
+    max-width: 1100px;
+    min-height: 640px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #FFFFFF;
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: 0 20px 70px rgba(89, 29, 50, 0.12);
+}
+
+/* PANEL DECORATIVO */
+
+.login-visual {
+    background: linear-gradient(
+        145deg,
+        #591D32,
+        #3D1423
+    );
+    padding: 50px 35px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    color: #FFFFFF;
+}
+
+.identidad h1 {
+    margin: 0;
+    font-family: Georgia, serif;
+    font-size: 37px;
+    font-weight: 400;
+    color: #FFFFFF;
+    letter-spacing: -1px;
+}
+
+.identidad span {
+    display: block;
+    margin-top: 12px;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 8px;
+    color: #D7BA8B;
+}
+
+.ilustracion-moda {
+    width: 100%;
+    max-width: 290px;
+    margin: 30px 0;
+}
+
+.ilustracion-moda svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.login-visual h2 {
+    font-family: Georgia, serif;
+    font-size: 25px;
+    font-weight: 400;
+    color: #FFFFFF;
+    margin: 0 0 12px;
+}
+
+.login-visual p {
+    max-width: 290px;
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.7;
+    color: #E8D7DD;
+}
+
+/* PANEL DEL FORMULARIO */
+
+.login-formulario {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 50px;
+    background: #FFFFFF;
+}
+
+.login-formulario-contenido {
+    width: 100%;
+    max-width: 370px;
+}
+
+.login-etiqueta {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: #927342;
+    margin-bottom: 18px;
+}
+
+.login-bienvenida h2 {
+    font-family: Georgia, serif;
+    font-size: 40px;
+    font-weight: 400;
+    color: #591D32;
+    margin: 0 0 12px;
+}
+
+.login-bienvenida p {
+    font-size: 15px;
+    line-height: 1.7;
+    color: #74666B;
+    margin: 0 0 32px;
+}
+
+/* CAMPOS */
+
+.login-campo {
+    margin-bottom: 22px;
+}
+
+.login-campo label {
+    display: block;
+    margin-bottom: 9px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #32262B;
+}
+
+.login-campo input {
+    width: 100%;
+    min-height: 54px;
+    padding: 14px 16px;
+    border: 1px solid #DED4CF;
+    border-radius: 10px;
+    background: #FCFAF8;
+    font-family: inherit;
+    font-size: 15px;
+    color: #242124;
+    outline: none;
+    transition: border-color .2s,
+                box-shadow .2s;
+}
+
+.login-campo input::placeholder {
+    color: #857980;
+}
+
+.login-campo input:focus {
+    border-color: #591D32;
+    box-shadow: 0 0 0 4px rgba(89, 29, 50, .08);
+    background: #FFFFFF;
+}
+
+/* BOTÓN */
+
+.login-boton {
+    width: 100%;
+    min-height: 54px;
+    margin-top: 6px;
+    padding: 15px 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    border: none;
+    border-radius: 10px;
+    background: #591D32;
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s;
+}
+
+.login-boton:hover {
+    background: #401322;
+}
+
+.login-boton:focus-visible {
+    outline: 3px solid #B99B65;
+    outline-offset: 4px;
+}
+
+/* MENSAJES DE ERROR */
+
+.login-error {
+    padding: 14px;
+    margin-bottom: 18px;
+    border: 1px solid #F0C4C4;
+    border-radius: 8px;
+    background: #FDEDED;
+    color: #A82C2C;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* PIE DE PÁGINA */
+
+.login-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 36px;
+    padding-top: 22px;
+    border-top: 1px solid #EDE5DF;
+    text-align: center;
+    font-size: 12px;
+    color: #74666B;
+}
+
+.login-footer strong {
+    color: #591D32;
+    font-weight: 600;
+}
+
+/* DISEÑO RESPONSIVE */
+
+@media (max-width: 850px) {
+
+    .login-contenedor {
+        max-width: 520px;
+        grid-template-columns: 1fr;
+        min-height: auto;
+    }
+
+    .login-visual {
+        padding: 30px 20px;
+    }
+
+    .identidad h1 {
+        font-size: 30px;
+    }
+
+    .ilustracion-moda,
+    .login-visual h2,
+    .login-visual p {
+        display: none;
+    }
+
+    .login-formulario {
+        padding: 40px 30px;
+    }
+
+    .login-bienvenida h2 {
+        font-size: 34px;
+    }
+}
+
+@media (max-width: 420px) {
+
+    .login-body {
+        padding: 15px;
+    }
+
+    .login-contenedor {
+        border-radius: 16px;
+    }
+
+    .login-formulario {
+        padding: 30px 22px;
+    }
+
+    .identidad h1 {
+        font-size: 26px;
+    }
+
+    .identidad span {
+        letter-spacing: 6px;
+    }
+}

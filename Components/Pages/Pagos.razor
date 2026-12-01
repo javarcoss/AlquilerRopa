@@ -1,0 +1,62 @@
+@page "/pagos"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject AlquilerService Servicio
+@inject AuthenticationStateProvider AuthProvider
+<PageTitle>Pagos y abonos | Meredith Medina boutique</PageTitle>
+<section class="mm-hero"><div><h1>Pagos y abonos</h1><p>Registra el dinero recibido y consulta los saldos de tus clientes.</p></div></section>
+@if (!string.IsNullOrEmpty(mensaje)) { <p role="status">@mensaje</p> }
+<div class="tarjeta mov-panel">
+    <h2>Dinero recibido por período</h2>
+    <div class="mov-filtros"><div><label>Desde</label><input type="date" @bind="desde" /></div><div><label>Hasta</label><input type="date" @bind="hasta" /></div><button class="boton boton-outline" @onclick="Cargar" disabled="@ocupado">Actualizar</button></div>
+    @if (hasta < desde) { <p>Selecciona un período válido.</p> }
+    else { <h3>@Dinero(Periodo.Sum(p => p.Monto))</h3><p>@Periodo.Count() pagos registrados. Incluye anticipos y pagos de operaciones posteriormente canceladas; no descuenta devoluciones de dinero.</p> }
+    <p>Los abonos anteriores a este módulo no tienen fecha de pago verificable y no se incluyen en este indicador.</p>
+</div>
+<div class="tarjeta mov-panel">
+    <h2>Buscar alquiler o reserva</h2>
+    <div class="mov-filtros"><input placeholder="Nombre, teléfono o número de alquiler" @bind="buscar" @bind:event="oninput" /><label><input type="checkbox" @bind="soloPendientes" /> Solo saldos pendientes</label></div>
+    <div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Operación</th><th>Cliente</th><th>Total</th><th>Pagado</th><th>Saldo</th><th>Acción</th></tr></thead><tbody>
+    @foreach (var a in Resultados) {
+        <tr @key="a.Id"><td>#@a.Id — @a.Estado</td><td>@a.ClienteNombre</td><td>@Dinero(a.MontoTotal)</td><td>@Dinero(a.Abono)</td><td>@Dinero(a.MontoTotal-a.Abono)</td><td><button class="boton boton-outline" disabled="@ocupado" @onclick="() => Elegir(a)">Ver pagos</button></td></tr>
+    }
+    </tbody></table></div>
+</div>
+@if (seleccion is not null) {
+    <div class="tarjeta mov-panel"><h2>Pagos de @seleccion.ClienteNombre — #@seleccion.Id</h2>
+    <p>Saldo: <strong>@Dinero(seleccion.MontoTotal-seleccion.Abono)</strong></p>
+    @if (Anterior > 0) { <p>Abono anterior sin fecha ni método verificables: @Dinero(Anterior)</p> }
+    <div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Fecha</th><th>Monto</th><th>Método</th><th>Usuario</th></tr></thead><tbody>
+    @foreach (var p in Historial) { <tr><td>@p.Fecha.ToString("dd/MM/yyyy HH:mm")</td><td>@Dinero(p.Monto)</td><td>@p.Metodo</td><td>@p.Usuario</td></tr> }
+    </tbody></table></div>
+    @if (seleccion.Estado != EstadoAlquiler.Cancelado && seleccion.Abono < seleccion.MontoTotal) {
+        <div class="campo-formulario"><label>Valor del nuevo pago (COP)</label><input type="number" min="0.01" step="0.01" @bind="monto" /></div>
+        <div class="campo-formulario"><label>Método de pago</label><select @bind="metodo"><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option><option>Otro</option></select></div>
+        <button class="boton boton-outline" disabled="@ocupado" @onclick="Liquidar">Pagar saldo completo</button>
+        <button class="boton boton-primario" disabled="@(ocupado || monto <= 0 || monto > seleccion.MontoTotal-seleccion.Abono)" @onclick="Pedir">Registrar pago</button>
+    }
+    <button class="boton boton-outline" disabled="@ocupado" @onclick="() => seleccion = null">Cerrar</button></div>
+}
+<ModalConfirmacion @ref="modal" UsuarioId="usuarioId" Titulo="Confirmar pago" Descripcion="@descripcion" OnConfirmado="Confirmar" />
+@code {
+    private List<Alquiler> alquileres = new();
+    private List<Pago> pagos = new();
+    private Alquiler? seleccion;
+    private ModalConfirmacion? modal;
+    private DateTime desde = new(DateTime.Today.Year, DateTime.Today.Month, 1), hasta = DateTime.Today;
+    private string buscar = "", metodo = "Efectivo", mensaje = "", usuario = "", descripcion = "", metodoConfirmado = "";
+    private decimal monto, montoConfirmado;
+    private int usuarioId, idConfirmado;
+    private bool ocupado, soloPendientes = true, pendienteConfirmacion;
+    private IEnumerable<Pago> Periodo => pagos.Where(p => p.Fecha.Date >= desde.Date && p.Fecha.Date <= hasta.Date);
+    private IEnumerable<Pago> Historial => pagos.Where(p => p.AlquilerId == seleccion?.Id);
+    private decimal Anterior => Math.Max(0, (seleccion?.Abono ?? 0) - Historial.Sum(p => p.Monto));
+    private IEnumerable<Alquiler> Resultados => alquileres.Where(a => (!soloPendientes || (a.Estado != EstadoAlquiler.Cancelado && a.Abono < a.MontoTotal)) && (a.ClienteNombre.Contains(buscar.Trim(), StringComparison.OrdinalIgnoreCase) || a.ClienteTelefono.Contains(buscar.Trim()) || a.Id.ToString().Contains(buscar.Trim()))).OrderByDescending(a => a.Id);
+    private static string Dinero(decimal v) => v.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-CO"));
+    protected override async Task OnInitializedAsync() { var auth = await AuthProvider.GetAuthenticationStateAsync(); usuario = auth.User.Identity?.Name ?? ""; int.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out usuarioId); await Cargar(); }
+    private async Task Cargar() { try { alquileres = await Servicio.ObtenerTodosAsync(); pagos = await Servicio.ObtenerPagosAsync(); if (seleccion is not null) seleccion = alquileres.FirstOrDefault(a => a.Id == seleccion.Id); } catch { mensaje = "No se pudo consultar la información. Revisa la conexión y la migración de pagos."; } }
+    private void Elegir(Alquiler a) { seleccion = a; monto = 0; mensaje = ""; }
+    private void Liquidar() { if (seleccion is not null) monto = seleccion.MontoTotal - seleccion.Abono; }
+    private void Pedir() { if (seleccion is null || usuarioId <= 0 || monto <= 0 || monto > seleccion.MontoTotal-seleccion.Abono) return; idConfirmado = seleccion.Id; montoConfirmado = monto; metodoConfirmado = metodo; pendienteConfirmacion = true; descripcion = $"Confirma que recibiste {Dinero(monto)} por {metodo}."; modal?.Abrir(); }
+    private async Task Confirmar() { if (ocupado || !pendienteConfirmacion) return; pendienteConfirmacion = false; ocupado = true; try { await Servicio.RegistrarPagoAsync(idConfirmado, montoConfirmado, metodoConfirmado, usuario); monto = 0; mensaje = "Pago registrado correctamente."; await Cargar(); } catch (InvalidOperationException ex) { mensaje = ex.Message; } catch { mensaje = "No se pudo confirmar el pago. Actualiza y revisa el historial antes de reintentar."; } finally { ocupado = false; } }
+}

@@ -1,0 +1,114 @@
+@page "/perfil"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject UsuarioService UsuarioService
+@inject AuthenticationStateProvider AuthProvider
+
+<PageTitle>Mi perfil · Alquiler de Ropa</PageTitle>
+
+<h1>Editar perfil</h1>
+
+@if (_usuario is null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <div class="tarjeta" style="max-width:520px;">
+        <h2>Datos personales</h2>
+        <div class="campo-formulario">
+            <label>Nombre completo</label>
+            <input type="text" @bind="_nombreCompleto" />
+        </div>
+        <div class="campo-formulario">
+            <label>Correo electrónico</label>
+            <input type="email" @bind="_email" />
+        </div>
+
+        <h2 style="margin-top:1.5rem;">Cambiar contraseñas (opcional)</h2>
+        <div class="campo-formulario">
+            <label>Nueva contraseña de usuario (alfanumérica, 8 caracteres)</label>
+            <input type="password" @bind="_nuevaPassword" maxlength="8" placeholder="Déjalo vacío para no cambiarla" />
+        </div>
+        <div class="campo-formulario">
+            <label>Nueva contraseña de confirmación (numérica, 4 dígitos)</label>
+            <input type="password" @bind="_nuevaConfirmacion" maxlength="4" inputmode="numeric" placeholder="Déjalo vacío para no cambiarla" />
+        </div>
+
+        <h2 style="margin-top:1.5rem;">Verifica tu identidad</h2>
+        <p class="descripcion-modal">Para guardar cambios, ingresa tu contraseña de usuario actual y tu contraseña de confirmación actual.</p>
+        <div class="fila-formulario">
+            <div class="campo-formulario">
+                <label>Contraseña de usuario actual</label>
+                <input type="password" @bind="_passwordActual" />
+            </div>
+            <div class="campo-formulario">
+                <label>Contraseña de confirmación actual</label>
+                <input type="password" @bind="_confirmacionActual" maxlength="4" inputmode="numeric" />
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_mensaje))
+        {
+            <p class="@(_exito ? "mensaje-exito" : "mensaje-error")">@_mensaje</p>
+        }
+
+        <button class="boton boton-primario" @onclick="GuardarAsync" disabled="@_guardando">
+            @(_guardando ? "Guardando..." : "Guardar cambios")
+        </button>
+    </div>
+}
+
+@code {
+    private Models.Usuario? _usuario;
+    private string _nombreCompleto = "";
+    private string _email = "";
+    private string _nuevaPassword = "";
+    private string _nuevaConfirmacion = "";
+    private string _passwordActual = "";
+    private string _confirmacionActual = "";
+    private string? _mensaje;
+    private bool _exito;
+    private bool _guardando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var estado = await AuthProvider.GetAuthenticationStateAsync();
+        var idTexto = estado.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (int.TryParse(idTexto, out var id))
+        {
+            _usuario = await UsuarioService.ObtenerPorIdAsync(id);
+            if (_usuario is not null)
+            {
+                _nombreCompleto = _usuario.NombreCompleto;
+                _email = _usuario.Email;
+            }
+        }
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (_usuario is null) return;
+
+        _guardando = true;
+        _mensaje = null;
+
+        var (ok, mensaje) = await UsuarioService.ActualizarPerfilAsync(
+            _usuario.Id, _nombreCompleto, _email,
+            _passwordActual, _confirmacionActual,
+            string.IsNullOrWhiteSpace(_nuevaPassword) ? null : _nuevaPassword,
+            string.IsNullOrWhiteSpace(_nuevaConfirmacion) ? null : _nuevaConfirmacion);
+
+        _exito = ok;
+        _mensaje = mensaje;
+        _guardando = false;
+
+        if (ok)
+        {
+            _passwordActual = "";
+            _confirmacionActual = "";
+            _nuevaPassword = "";
+            _nuevaConfirmacion = "";
+        }
+    }
+}

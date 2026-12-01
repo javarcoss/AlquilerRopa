@@ -1,0 +1,41 @@
+@page "/mantenimiento"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject PrendaService Prendas
+@inject AlquilerService Alquileres
+@inject AuthenticationStateProvider Auth
+<PageTitle>Mantenimiento | Meredith Medina boutique</PageTitle>
+<section class="mm-hero"><div><h1>Limpieza y mantenimiento</h1><p>Controla las prendas que necesitan atención antes de volver a alquilarse.</p></div></section>
+<div class="mov-stats">
+@foreach (var e in new[] { EstadoPrenda.Limpieza, EstadoPrenda.Reparacion, EstadoPrenda.Mantenimiento }) {
+<button class="mov-stat" @onclick="() => _filtro = e.ToString()"><strong>@_prendas.Count(p => p.Estado == e)</strong>@Texto(e)</button>
+}
+</div>
+<div class="tarjeta mov-panel">
+<h2>Gestionar prendas</h2>
+<div class="mov-filtros"><div><label>Buscar por nombre o código</label><input @bind="_buscar" @bind:event="oninput" /></div><div><label>Mostrar</label><select @bind="_filtro"><option value="pendientes">En mantenimiento (todas)</option><option value="Limpieza">En limpieza</option><option value="Reparacion">En reparación</option><option value="Mantenimiento">Otro mantenimiento</option><option value="Disponible">Disponibles</option></select></div><button class="boton boton-outline" @onclick="Cargar">Actualizar</button></div>
+@if (_mensaje != "") { <p role="status">@_mensaje</p> }
+@if (!Resultados.Any()) { <p>No hay prendas para mostrar.</p> }
+else { <div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Código</th><th>Prenda</th><th>Estado</th><th>Próxima reserva</th><th>Acción</th></tr></thead><tbody>
+@foreach (var p in Resultados) {
+<tr @key="p.Id"><td>@p.Codigo</td><td>@p.Nombre</td><td><span class="insignia insignia-@p.Estado.ToString().ToLower()">@Texto(p.Estado)</span></td><td>@Reserva(p.Id)</td><td><button class="boton boton-outline" disabled="@_ocupado" @onclick="() => Seleccionar(p)">Cambiar estado</button></td></tr>
+}
+</tbody></table></div> }
+</div>
+@if (_seleccion is not null) {
+<div class="tarjeta mov-panel"><h2>@_seleccion.Nombre</h2><p>Próxima reserva: @Reserva(_seleccion.Id)</p><div class="campo-formulario"><label>Nuevo estado</label><select @bind="_destino"><option value="Disponible">Disponible — lista para alquilar</option><option value="Limpieza">En limpieza</option><option value="Reparacion">En reparación</option><option value="Mantenimiento">Otro mantenimiento</option></select></div><button class="boton boton-outline" @onclick="() => _seleccion = null">Cancelar</button> <button class="boton boton-primario" disabled="@_ocupado" @onclick="Pedir">Guardar estado</button></div>
+}
+<ModalConfirmacion @ref="_modal" UsuarioId="_usuarioId" Titulo="Confirmar cambio de estado" Descripcion="@_descripcion" OnConfirmado="Guardar" />
+@code {
+private List<Prenda> _prendas = new(); private List<Alquiler> _reservas = new();
+private string _buscar = "", _filtro = "pendientes", _mensaje = "", _descripcion = "";
+private Prenda? _seleccion; private EstadoPrenda _destino; private ModalConfirmacion? _modal; private int _usuarioId; private bool _ocupado;
+private IEnumerable<Prenda> Resultados => _prendas.Where(p => (_filtro == "pendientes" ? AlquilerService.EsMantenimiento(p.Estado) : p.Estado.ToString() == _filtro) && (p.Nombre.Contains(_buscar.Trim(), StringComparison.OrdinalIgnoreCase) || p.Codigo.Contains(_buscar.Trim(), StringComparison.OrdinalIgnoreCase))).OrderBy(p => p.Nombre);
+private static string Texto(EstadoPrenda e) => e switch { EstadoPrenda.Limpieza => "En limpieza", EstadoPrenda.Reparacion => "En reparación", EstadoPrenda.Mantenimiento => "Mantenimiento", _ => e.ToString() };
+private string Reserva(int id) { var r = _reservas.Where(a => a.Items.Any(i => i.PrendaId == id)).OrderBy(a => a.FechaAlquiler).FirstOrDefault(); return r is null ? "Sin reserva" : r.FechaAlquiler.ToString("dd/MM/yyyy") + " — " + r.ClienteNombre; }
+protected override async Task OnInitializedAsync() { var auth = await Auth.GetAuthenticationStateAsync(); int.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _usuarioId); await Cargar(); }
+private async Task Cargar() { try { _prendas = await Prendas.ObtenerTodasAsync(); _reservas = await Alquileres.ObtenerReservasAsync(); } catch { _mensaje = "No se pudo cargar el inventario."; } }
+private void Seleccionar(Prenda p) { _seleccion = p; _destino = p.Estado; }
+private void Pedir() { if (_seleccion is null) return; _descripcion = $"Cambiar {_seleccion.Nombre} a {Texto(_destino)}. Próxima reserva: {Reserva(_seleccion.Id)}."; _modal?.Abrir(); }
+private async Task Guardar() { if (_ocupado || _seleccion is null) return; _ocupado = true; try { await Alquileres.CambiarMantenimientoAsync(_seleccion.Id, _destino); _seleccion = null; _mensaje = "Estado actualizado correctamente."; await Cargar(); } catch (InvalidOperationException e) { _mensaje = e.Message; } catch { _mensaje = "No se pudo guardar. Actualiza el listado antes de reintentar."; } finally { _ocupado = false; } }
+}

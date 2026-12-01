@@ -1,0 +1,88 @@
+@page "/"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject PrendaService PrendaService
+@inject AlquilerService AlquilerService
+
+<PageTitle>Inicio | Meredith Medina boutique</PageTitle>
+<div class="mm-home"><section class="mm-hero"><div><span class="mm-kicker">MEREDITH MEDINA BOUTIQUE</span><h1>¡Bienvenida a tu boutique!</h1><p>Consulta tus prendas, organiza los alquileres y controla las devoluciones desde un solo lugar.</p></div><svg class="mm-fashion" viewBox="0 0 240 170" aria-hidden="true"><circle cx="120" cy="85" r="78" fill="#ffffff" opacity=".07"/><g fill="none" stroke="#d7ba8b" stroke-width="2.5" stroke-linecap="round"><path d="M25 150V20H215V150M15 150H225M25 32H215 M75 32v10L49 57h52L75 42 M162 32v10l-26 15h52l-26-15"/></g><path d="M60 54l15 10 15-10 7 30-13 14 30 43q-39 14-78 0l30-43-13-14z" fill="#d7bca6"/><path d="M147 54l15 10 15-10 12 30-16 14 29 43q-40 14-80 0l29-43-16-14z" fill="#a87583"/><path d="M66 98h18M151 98h22" stroke="#e2c9a4" stroke-width="4"/></svg></section>
+@if (_cargando) { <p role="status">Cargando información...</p> } else {
+<h2>Resumen de tu negocio</h2><div class="mm-stats"><div class="mm-stat "><svg class="mm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v14H3z M3 7l3-4h12l3 4 M9 11h6" /></svg><strong>@_totalPrendas</strong><span>Prendas en inventario</span></div><div class="mm-stat green"><svg class="mm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg><strong>@_disponibles</strong><span>Disponibles ahora</span></div><div class="mm-stat "><svg class="mm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2" /></svg><strong>@_alquiladas</strong><span>Prendas alquiladas</span></div><div class="mm-stat red"><svg class="mm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2 21h20z M12 9v5 M12 17v1" /></svg><strong>@_vencidas</strong><span>Alquileres vencidos</span></div></div>
+<div class="tarjeta mov-panel"><div class="cabecera-seccion"><h2>Actividades pendientes</h2><a class="boton boton-outline" href="/reportes">Ver reportes</a></div><div class="mm-stats"><a class="mm-stat red" href="/alquileres"><strong>@_vencidas</strong><span>Devoluciones vencidas</span></a><a class="mm-stat" href="/alquileres"><strong>@_hoy</strong><span>Devoluciones de hoy</span></a><a class="mm-stat" href="/reservas"><strong>@_entregasHoy</strong><span>Entregas de hoy</span></a><a class="mm-stat" href="/mantenimiento"><strong>@_mantenimiento</strong><span>Prendas en mantenimiento</span></a></div></div>
+<h2>¿Qué deseas hacer?</h2><div class="mm-actions"><a class="mm-action primary" href="/alquiler/nuevo"><svg class="mm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14 M5 12h14" /></svg><span>Nuevo alquiler</span></a><a class="mm-action " href="/inventario"><svg class="mm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v14H3z M3 7l3-4h12l3 4 M9 11h6" /></svg><span>Consultar inventario</span></a><a class="mm-action " href="/alquileres"><svg class="mm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2" /></svg><span>Ver devoluciones</span></a></div>
+    <div class="tarjeta"><div class="cabecera-seccion"><h2>Reservas pendientes: @_reservas</h2><a href="/reservas" class="boton boton-outline">Ver reservas</a></div></div>
+    <div class="tarjeta mm-returns">
+        <div class="cabecera-seccion">
+            <h2>Próximas devoluciones</h2>
+            <a href="/alquileres" class="boton boton-outline boton-chico">Ver todas</a>
+        </div>
+
+        @if (_proximas.Count == 0)
+        {
+            <div class="vacio">
+                <svg class="mm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg>
+                No hay alquileres activos por el momento.
+            </div>
+        }
+        else
+        {
+            <div class="mm-table-wrap"><table class="tabla-datos">
+                <thead>
+                    <tr>
+                        <th>Cliente</th>
+                        <th>Prendas</th>
+                        <th>Fecha de devolución</th>
+                        <th>Días restantes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in _proximas)
+                    {
+                        <tr>
+                            <td>@a.ClienteNombre</td>
+                            <td>@string.Join(", ", a.Items.Select(i => i.NombrePrenda))</td>
+                            <td>@a.FechaDevolucionPactada.ToString("dd/MM/yyyy")</td>
+                            <td>@TextoDias(a.DiasRestantes)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </div>
+}
+</div>
+@code {
+    private bool _cargando = true;
+    private int _totalPrendas, _disponibles, _alquiladas;
+    private int _vencidas, _reservas, _hoy, _entregasHoy, _mantenimiento;
+    private List<Alquiler> _proximas = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var prendas = await PrendaService.ObtenerTodasAsync();
+        _totalPrendas = prendas.Count;
+        _disponibles = (await AlquilerService.ConsultarDisponiblesAsync(DateTime.Today, DateTime.Today)).Count;
+        var reservas = await AlquilerService.ObtenerReservasAsync();
+        _reservas = reservas.Count;
+        _entregasHoy = reservas.Count(a => a.FechaAlquiler.Date == DateTime.Today);
+        _mantenimiento = prendas.Count(p => p.Estado is EstadoPrenda.Mantenimiento or EstadoPrenda.Limpieza or EstadoPrenda.Reparacion);
+        _alquiladas = prendas.Count(p => p.Estado == EstadoPrenda.Alquilada);
+
+        var activos = await AlquilerService.ObtenerActivosOrdenadosPorVencimientoAsync();
+        _vencidas = activos.Count(a => a.DiasRestantes < 0);
+        _hoy = activos.Count(a => a.DiasRestantes == 0);
+        _proximas = activos.Take(6).ToList();
+
+        _cargando = false;
+    }
+
+    private RenderFragment TextoDias(int dias) => builder =>
+    {
+        var clase = dias < 0 ? "urgente" : dias <= 2 ? "pronto" : "ok";
+        var texto = dias < 0 ? $"Vencido hace {-dias} día(s)" : dias == 0 ? "Hoy" : $"{dias} día(s)";
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", $"dias-restantes {clase}");
+        builder.AddContent(2, texto);
+        builder.CloseElement();
+    };
+}

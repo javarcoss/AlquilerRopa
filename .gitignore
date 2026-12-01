@@ -1,0 +1,19 @@
+## .NET / Visual Studio
+bin/
+obj/
+*.user
+.vs/
+
+## Datos de la aplicación (se generan automáticamente al ejecutar)
+App_Data/
+
+## Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Configuración privada y respaldos
+.env
+.env.*
+appsettings.Local.json
+*.sql
+*.bak

@@ -1,0 +1,79 @@
+@page "/reportes"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using ClosedXML.Excel
+@inject AlquilerService Alquileres
+@inject PrendaService Prendas
+@inject IJSRuntime JS
+<PageTitle>Reportes | Meredith Medina boutique</PageTitle>
+<section class="mm-hero"><div><h1>Reportes del negocio</h1><p>Consulta los movimientos y el estado de tu boutique.</p></div></section>
+<div class="tarjeta mov-panel">
+<h2>Período de consulta</h2>
+<div class="mov-filtros"><div><label for="rep-desde">Desde</label><input id="rep-desde" type="date" @bind="desde" /></div><div><label for="rep-hasta">Hasta</label><input id="rep-hasta" type="date" @bind="hasta" /></div><button class="boton boton-primario" @onclick="Consultar" disabled="@ocupado">Consultar reporte</button><button class="boton boton-outline" @onclick="Exportar" disabled="@(ocupado || !consultado)">Exportar Excel</button></div>
+@if (error != "") { <p role="alert">@error</p> }
+@if (ocupado) { <p role="status">Procesando información...</p> }
+</div>
+@if (consultado) {
+<p>Período aplicado: @inicio.ToString("dd/MM/yyyy") — @fin.ToString("dd/MM/yyyy")</p>
+<div class="mm-stats">
+<div class="mm-stat"><strong>@Dinero(realizados.Sum(a => a.MontoTotal))</strong><span>Valor de alquileres</span></div>
+<div class="mm-stat green"><strong>@Dinero(realizados.Sum(a => a.Abono))</strong><span>Abonos registrados</span></div>
+<div class="mm-stat"><strong>@Dinero(realizados.Sum(Saldo))</strong><span>Saldos pendientes</span></div>
+<div class="mm-stat"><strong>@realizados.Count</strong><span>Alquileres realizados</span></div>
+</div>
+<p><small>Valores agrupados por fecha de entrega programada. No equivalen a ingresos de caja; excluyen reservas y cancelaciones.</small></p>
+<div class="tarjeta mov-panel"><h2>Inventario actual</h2><div class="mm-stats">
+@foreach (var estado in Enum.GetValues<EstadoPrenda>()) { <div class="mm-stat"><strong>@inventario.Count(p => p.Estado == estado)</strong><span>@estado</span></div> }
+</div><p><small>Estado físico actual, independiente del período y de las reservas.</small></p></div>
+<div class="tarjeta mov-panel"><h2>Prendas más alquiladas</h2>
+@if (ranking.Count == 0) { <p>No hay alquileres en este período.</p> }
+@foreach (var p in ranking.Take(10)) { <div style="margin:12px 0"><strong>@p.Codigo — @p.Nombre</strong> · @p.Cantidad alquileres<div style="background:#f0e5e9;border-radius:8px;height:10px;margin-top:6px"><div style="@($"background:#591d32;border-radius:8px;height:10px;width:{p.Cantidad * 100 / ranking[0].Cantidad}%")"></div></div></div> }
+</div>
+<div class="tarjeta mov-panel"><h2>Movimientos del período</h2><div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Operación</th><th>Cliente</th><th>Entrega</th><th>Estado</th><th>Total</th><th>Abono</th><th>Saldo</th></tr></thead><tbody>
+@foreach (var a in movimientos) { <tr><td>#@a.Id</td><td>@a.ClienteNombre</td><td>@a.FechaAlquiler.ToString("dd/MM/yyyy")</td><td>@Estado(a)</td><td>@Dinero(a.MontoTotal)</td><td>@Dinero(a.Abono)</td><td>@(a.Estado == EstadoAlquiler.Cancelado ? "—" : Dinero(Saldo(a)))</td></tr> }
+</tbody></table></div>@if (movimientos.Count == 0) { <p>No hay movimientos.</p> }</div>
+<div class="tarjeta mov-panel"><h2>Alertas actuales</h2><p><a href="/alquileres">Devoluciones vencidas: @vencidos.Count</a> · <a href="/reservas">Reservas pendientes: @reservas.Count</a></p>
+<div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Cliente</th><th>Teléfono</th><th>Fecha</th><th>Actividad</th></tr></thead><tbody>
+@foreach (var a in vencidos.Concat(reservas)) { <tr><td>@a.ClienteNombre</td><td>@a.ClienteTelefono</td><td>@(a.Estado == EstadoAlquiler.Reservado ? a.FechaAlquiler.ToString("dd/MM/yyyy") : a.FechaDevolucionPactada.ToString("dd/MM/yyyy"))</td><td>@(a.Estado == EstadoAlquiler.Reservado ? "Entrega reservada" : "Devolución vencida")</td></tr> }
+</tbody></table></div></div>
+}
+@code {
+private DateTime desde = new(DateTime.Today.Year, DateTime.Today.Month, 1), hasta = DateTime.Today, inicio, fin;
+private bool ocupado, consultado;
+private string error = "";
+private List<Alquiler> movimientos = new(), realizados = new(), vencidos = new(), reservas = new();
+private List<Prenda> inventario = new();
+private List<FilaRanking> ranking = new();
+private sealed record FilaRanking(string Codigo, string Nombre, int Cantidad);
+private static bool Activo(Alquiler a) => a.Estado is EstadoAlquiler.Activo or EstadoAlquiler.Vencido;
+private static decimal Saldo(Alquiler a) => Math.Max(0m, a.MontoTotal - a.Abono);
+private static string Estado(Alquiler a) => Activo(a) && a.FechaDevolucionPactada.Date < DateTime.Today ? "Vencido" : a.Estado.ToString();
+private static string Dinero(decimal n) => n.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("es-CO"));
+protected override Task OnInitializedAsync() => Consultar();
+private async Task Consultar() {
+ error = ""; consultado = false;
+ if (desde.Date > hasta.Date) { error = "La fecha inicial no puede ser posterior a la final."; return; }
+ ocupado = true; var d = desde.Date; var h = hasta.Date;
+ try { var todos = await Alquileres.ObtenerTodosAsync(); inventario = await Prendas.ObtenerTodasAsync(); inicio = d; fin = h;
+ movimientos = todos.Where(a => a.FechaAlquiler.Date >= d && a.FechaAlquiler.Date <= h).OrderByDescending(a => a.FechaAlquiler).ToList();
+ realizados = movimientos.Where(a => Activo(a) || a.Estado == EstadoAlquiler.Devuelto).ToList();
+ ranking = realizados.SelectMany(a => a.Items).GroupBy(i => i.PrendaId).Select(g => new FilaRanking(g.First().Codigo, g.First().NombrePrenda, g.Count())).OrderByDescending(p => p.Cantidad).ThenBy(p => p.Codigo).ToList();
+ vencidos = todos.Where(a => Activo(a) && a.FechaDevolucionPactada.Date < DateTime.Today).OrderBy(a => a.FechaDevolucionPactada).ToList();
+ reservas = todos.Where(a => a.Estado == EstadoAlquiler.Reservado).OrderBy(a => a.FechaAlquiler).ToList(); consultado = true;
+ } catch { error = "No se pudo consultar el reporte. Intenta nuevamente."; } finally { ocupado = false; }
+}
+private static void Encabezado(IXLWorksheet hoja, params string[] titulos) { for (int i=0;i<titulos.Length;i++) hoja.Cell(1,i+1).Value=titulos[i]; var r=hoja.Range(1,1,1,titulos.Length); r.Style.Font.Bold=true; r.Style.Font.FontColor=XLColor.White; r.Style.Fill.BackgroundColor=XLColor.FromHtml("#591D32"); hoja.SheetView.FreezeRows(1); }
+private async Task Exportar() {
+ if (!consultado || ocupado) return; ocupado=true; error="";
+ try { using var libro=new XLWorkbook(); var resumen=libro.Worksheets.Add("Resumen"); Encabezado(resumen,"Indicador","Valor"); resumen.Cell(2,1).Value="Desde"; resumen.Cell(2,2).Value=inicio; resumen.Cell(3,1).Value="Hasta"; resumen.Cell(3,2).Value=fin; resumen.Range("B2:B3").Style.DateFormat.Format="dd/mm/yyyy";
+ resumen.Cell(4,1).Value="Valor alquileres"; resumen.Cell(4,2).Value=realizados.Sum(a=>a.MontoTotal); resumen.Cell(5,1).Value="Abonos registrados"; resumen.Cell(5,2).Value=realizados.Sum(a=>a.Abono); resumen.Cell(6,1).Value="Saldos pendientes"; resumen.Cell(6,2).Value=realizados.Sum(Saldo); resumen.Cell(7,1).Value="Alquileres realizados"; resumen.Cell(7,2).Value=realizados.Count; resumen.Cell(8,1).Value="Base: fecha programada de entrega; no es flujo de caja";
+ var m=libro.Worksheets.Add("Movimientos"); Encabezado(m,"ID","Cliente","Entrega","Devolución prevista","Estado","Total COP","Abono COP","Saldo COP"); int f=2;
+ foreach(var a in movimientos) { m.Cell(f,1).Value=a.Id; m.Cell(f,2).Value=a.ClienteNombre; m.Cell(f,3).Value=a.FechaAlquiler; m.Cell(f,4).Value=a.FechaDevolucionPactada; m.Cell(f,5).Value=Estado(a); m.Cell(f,6).Value=a.MontoTotal; m.Cell(f,7).Value=a.Abono; if(a.Estado!=EstadoAlquiler.Cancelado) m.Cell(f,8).Value=Saldo(a); f++; } m.Columns(3,4).Style.DateFormat.Format="dd/mm/yyyy";
+ var inv=libro.Worksheets.Add("Inventario actual"); Encabezado(inv,"Código","Prenda","Estado físico"); f=2; foreach(var p in inventario){inv.Cell(f,1).Value=p.Codigo;inv.Cell(f,2).Value=p.Nombre;inv.Cell(f,3).Value=p.Estado.ToString();f++;}
+ var ran=libro.Worksheets.Add("Más alquiladas"); Encabezado(ran,"Código","Prenda","Cantidad"); f=2; foreach(var p in ranking){ran.Cell(f,1).Value=p.Codigo;ran.Cell(f,2).Value=p.Nombre;ran.Cell(f,3).Value=p.Cantidad;f++;}
+ var alertas=libro.Worksheets.Add("Alertas actuales"); Encabezado(alertas,"ID","Cliente","Teléfono","Fecha","Actividad"); f=2; foreach(var a in vencidos.Concat(reservas)){alertas.Cell(f,1).Value=a.Id;alertas.Cell(f,2).Value=a.ClienteNombre;alertas.Cell(f,3).Value=a.ClienteTelefono;alertas.Cell(f,4).Value=a.Estado==EstadoAlquiler.Reservado?a.FechaAlquiler:a.FechaDevolucionPactada;alertas.Cell(f,5).Value=a.Estado==EstadoAlquiler.Reservado?"Entrega reservada":"Devolución vencida";f++;} alertas.Column(4).Style.DateFormat.Format="dd/mm/yyyy";
+ foreach(var hoja in libro.Worksheets) { hoja.ColumnsUsed().AdjustToContents(); foreach(var col in hoja.ColumnsUsed()) col.Width=Math.Min(55,col.Width+2); }
+ using var memoria=new MemoryStream(); libro.SaveAs(memoria); memoria.Position=0; using var referencia=new DotNetStreamReference(memoria); var modulo=await JS.InvokeAsync<IJSObjectReference>("import","./reportes.js"); try { await modulo.InvokeVoidAsync("descargar",$"Reporte_Boutique_{inicio:yyyyMMdd}_{fin:yyyyMMdd}.xlsx",referencia); } finally { await modulo.DisposeAsync(); }
+ } catch { error="No se pudo exportar el archivo. Intenta nuevamente."; } finally { ocupado=false; }
+}
+}

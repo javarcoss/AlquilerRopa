@@ -1,0 +1,92 @@
+@* Modal reutilizable que pide la contraseña de CONFIRMACIÓN (4 dígitos numéricos)
+   antes de completar acciones sensibles: finalizar un alquiler, eliminar un
+   alquiler o crear/guardar una prenda. *@
+@using AlquilerRopa.Services
+@inject UsuarioService UsuarioService
+
+@if (Visible)
+{
+    <div class="fondo-modal">
+        <div class="caja-modal">
+            <h3>@Titulo</h3>
+            <p class="descripcion-modal">@Descripcion</p>
+
+            <div class="campo-formulario">
+                <label>Contraseña de confirmación</label>
+                <input type="password" @bind="_codigo" @bind:event="oninput" maxlength="4"
+                       inputmode="numeric" placeholder="••••" @onkeyup="ManejarTecla" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <p class="mensaje-error">@_error</p>
+            }
+
+            <div class="acciones-modal">
+                <button class="boton boton-outline" @onclick="Cancelar" disabled="@_procesando">Cancelar</button>
+                <button class="boton boton-primario" @onclick="Confirmar" disabled="@_procesando">
+                    @(_procesando ? "Verificando..." : "Confirmar")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
+    [Parameter] public string Titulo { get; set; } = "Confirmar acción";
+    [Parameter] public string Descripcion { get; set; } = "Ingresa la contraseña de confirmación para continuar.";
+    [Parameter] public int UsuarioId { get; set; }
+    [Parameter] public EventCallback OnConfirmado { get; set; }
+
+    private string _codigo = "";
+    private string? _error;
+    private bool _procesando;
+
+    public void Abrir()
+    {
+        _codigo = "";
+        _error = null;
+        _procesando = false;
+        Visible = true;
+        VisibleChanged.InvokeAsync(true);
+        StateHasChanged();
+    }
+
+    private async Task Cancelar()
+    {
+        Visible = false;
+        await VisibleChanged.InvokeAsync(false);
+    }
+
+    private async Task ManejarTecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Confirmar();
+    }
+
+    private async Task Confirmar()
+    {
+        if (!ValidadorPassword.EsPasswordConfirmacionValida(_codigo))
+        {
+            _error = "Ingresa los 4 dígitos de la contraseña de confirmación.";
+            return;
+        }
+
+        _procesando = true;
+        _error = null;
+
+        var esValida = await UsuarioService.ValidarConfirmacionAsync(UsuarioId, _codigo);
+        _procesando = false;
+
+        if (!esValida)
+        {
+            _error = "Contraseña de confirmación incorrecta.";
+            return;
+        }
+
+        Visible = false;
+        await VisibleChanged.InvokeAsync(false);
+        await OnConfirmado.InvokeAsync();
+    }
+}

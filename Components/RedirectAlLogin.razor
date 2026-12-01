@@ -1,0 +1,8 @@
+@code {
+    [Inject] private NavigationManager Navegacion { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Navegacion.NavigateTo("/login", forceLoad: true);
+    }
+}

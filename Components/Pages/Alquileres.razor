@@ -1,0 +1,67 @@
+@page "/alquileres"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject AlquilerService Servicio
+@inject AuthenticationStateProvider AuthProvider
+<PageTitle>Alquileres y devoluciones | Meredith Medina boutique</PageTitle>
+<section class="mm-hero"><div><h1>Alquileres y devoluciones</h1><p>Controla las prendas que salen y regresan a tu boutique.</p></div><a class="boton boton-primario" href="/alquiler/nuevo">+ Nuevo alquiler</a></section>
+<div class="mov-stats">
+    <button class="mov-stat" @onclick='() => Filtrar("activos")'><strong>@Activos.Count()</strong>Alquileres activos</button>
+    <button class="mov-stat" @onclick='() => Filtrar("hoy")'><strong>@Activos.Count(a => a.DiasRestantes == 0)</strong>Devoluciones de hoy</button>
+    <button class="mov-stat mov-alert" @onclick='() => Filtrar("vencidos")'><strong>@Activos.Count(a => a.DiasRestantes < 0)</strong>Devoluciones vencidas</button>
+    <button class="mov-stat" @onclick='() => Filtrar("historial")'><strong>@_todos.Count(a => a.Estado == EstadoAlquiler.Devuelto)</strong>Alquileres devueltos</button>
+</div>
+<div class="tarjeta mov-panel">
+    <h2>Consultar movimientos</h2>
+    <div class="mov-filtros"><div><label for="mov-buscar">Buscar cliente o prenda</label><input id="mov-buscar" @bind="_buscar" @bind:event="oninput" placeholder="Nombre, teléfono o código" /></div><div><label for="mov-filtro">Mostrar</label><select id="mov-filtro" @bind="_filtro"><option value="activos">Alquileres activos</option><option value="hoy">Devoluciones de hoy</option><option value="vencidos">Devoluciones vencidas</option><option value="historial">Historial de devoluciones</option><option value="cancelados">Cancelados</option><option value="todos">Todos los alquileres</option></select></div><button class="boton boton-outline" @onclick="Cargar" disabled="@_ocupado">Actualizar</button></div>
+    @if (!string.IsNullOrEmpty(_mensaje)) { <p class="mov-mensaje" role="status">@_mensaje</p> }
+    @if (_cargando) { <p>Cargando...</p> }
+    else if (!Resultados.Any()) { <div class="vacio">No hay alquileres que coincidan con la búsqueda.</div> }
+    else {
+        <p>@Resultados.Count() alquiler(es) encontrados</p>
+        <div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Cliente</th><th>Prendas</th><th>Salida</th><th>Devolución prevista</th><th>Estado</th><th>Total / saldo</th><th>Acción</th></tr></thead><tbody>
+        @foreach (var a in Resultados) {
+            <tr @key="a.Id"><td><strong>@a.ClienteNombre</strong><br />@a.ClienteTelefono</td><td>@foreach (var i in a.Items) { <div>@i.Codigo — @i.NombrePrenda</div> }</td><td>@a.FechaAlquiler.ToString("dd/MM/yyyy")</td><td>@a.FechaDevolucionPactada.ToString("dd/MM/yyyy")</td><td><span class="mov-estado @(EsActivo(a) && a.DiasRestantes < 0 ? "mov-vencido" : "")">@EstadoTexto(a)</span></td><td>@Dinero(a.MontoTotal)<br /><small>Saldo: @Dinero(a.MontoTotal - a.Abono)</small></td><td><button class="boton boton-outline boton-chico" @onclick="() => _detalle = a">Ver detalle</button>@if (EsActivo(a)) { <button class="boton boton-primario boton-chico" disabled="@_ocupado" @onclick="() => Pedir(a)">Registrar devolución</button> }</td></tr>
+        }
+        </tbody></table></div>
+    }
+</div>
+@if (_detalle is not null) {
+    <div class="tarjeta mov-panel"><div class="cabecera-seccion"><h2>Detalle del alquiler #@_detalle.Id</h2><button class="boton boton-outline" @onclick="() => _detalle = null">Cerrar detalle</button></div><p><strong>Cliente:</strong> @_detalle.ClienteNombre — @_detalle.ClienteTelefono</p><p><strong>Documento:</strong> @_detalle.ClienteDocumento</p><p><strong>Prendas:</strong> @string.Join(", ", _detalle.Items.Select(i => i.Codigo + " - " + i.NombrePrenda))</p><p><strong>Total:</strong> @Dinero(_detalle.MontoTotal) · <strong>Abono:</strong> @Dinero(_detalle.Abono) · <strong>Saldo:</strong> @Dinero(_detalle.MontoTotal - _detalle.Abono)</p><p><strong>Devolución real:</strong> @(_detalle.FechaDevolucionReal?.ToString("dd/MM/yyyy HH:mm") ?? "Sin registrar")</p><p><strong>Notas:</strong> @_detalle.Notas</p></div>
+}
+@if (_recepcion is not null) {
+    <div class="tarjeta mov-panel">
+        <h2>Estado de las prendas al regresar</h2><p>Cliente: @_recepcion.ClienteNombre</p>
+        @foreach (var i in _recepcion.Items) {
+            <div class="campo-formulario" @key="i.PrendaId"><label>@i.Codigo — @i.NombrePrenda</label>
+                <select @bind="_condiciones[i.PrendaId]"><option value="Disponible">En buen estado</option><option value="Limpieza">Necesita limpieza</option><option value="Reparacion">Necesita reparación</option><option value="Mantenimiento">Otro mantenimiento</option></select>
+            </div>
+        }
+        <button class="boton boton-outline" @onclick="() => _recepcion = null">Cancelar</button>
+        <button class="boton boton-primario" disabled="@_ocupado" @onclick="AbrirConfirmacion">Confirmar recepción</button>
+    </div>
+}
+<ModalConfirmacion @ref="_modal" UsuarioId="_usuarioId" Titulo="Confirmar devolución" Descripcion="@_descripcion" OnConfirmado="Confirmar" />
+@code {
+    private List<Alquiler> _todos = new();
+    private Alquiler? _detalle, _recepcion;
+    private Dictionary<int, EstadoPrenda> _condiciones = new();
+    private ModalConfirmacion? _modal;
+    private string _buscar = "", _filtro = "activos", _mensaje = "", _descripcion = "";
+    private bool _cargando = true, _ocupado;
+    private int _usuarioId, _id;
+    private static bool EsActivo(Alquiler a) => a.Estado == EstadoAlquiler.Activo || a.Estado == EstadoAlquiler.Vencido;
+    private IEnumerable<Alquiler> Activos => _todos.Where(EsActivo);
+    private IEnumerable<Alquiler> Resultados => _todos.Where(a => a.Estado != EstadoAlquiler.Reservado && (_filtro switch {
+        "activos" => EsActivo(a), "hoy" => EsActivo(a) && a.DiasRestantes == 0, "vencidos" => EsActivo(a) && a.DiasRestantes < 0,
+        "historial" => a.Estado == EstadoAlquiler.Devuelto, "cancelados" => a.Estado == EstadoAlquiler.Cancelado, _ => true
+    })).Where(a => string.IsNullOrWhiteSpace(_buscar) || a.ClienteNombre.Contains(_buscar.Trim(), StringComparison.OrdinalIgnoreCase) || a.ClienteTelefono.Contains(_buscar.Trim(), StringComparison.OrdinalIgnoreCase) || a.Items.Any(i => i.Codigo.Contains(_buscar.Trim(), StringComparison.OrdinalIgnoreCase) || i.NombrePrenda.Contains(_buscar.Trim(), StringComparison.OrdinalIgnoreCase))).OrderBy(a => a.FechaDevolucionPactada);
+    private void Filtrar(string filtro) { _filtro = filtro; _buscar = ""; }
+    private static string Dinero(decimal valor) => valor.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("es-CO"));
+    private static string EstadoTexto(Alquiler a) => EsActivo(a) ? (a.DiasRestantes < 0 ? "Vencido" : a.DiasRestantes == 0 ? "Devuelve hoy" : "Activo") : a.Estado.ToString();
+    protected override async Task OnInitializedAsync() { var auth = await AuthProvider.GetAuthenticationStateAsync(); int.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _usuarioId); await Cargar(); }
+    private async Task Cargar() { _cargando = true; try { _todos = await Servicio.ObtenerTodosAsync(); if (_detalle is not null) _detalle = _todos.FirstOrDefault(a => a.Id == _detalle.Id); } catch { _mensaje = "No se pudo actualizar el listado. Intenta nuevamente."; } finally { _cargando = false; } }
+    private void Pedir(Alquiler a) { _id = a.Id; _descripcion = $"Confirma que recibiste físicamente todas las prendas de {a.ClienteNombre}. Esta acción no registra pagos."; _recepcion = a; _condiciones = a.Items.ToDictionary(i => i.PrendaId, i => EstadoPrenda.Disponible); }
+    private void AbrirConfirmacion() => _modal?.Abrir();
+    private async Task Confirmar() { if (_ocupado) return; _ocupado = true; try { var ok = await Servicio.MarcarDevueltaAsync(_id, new Dictionary<int, EstadoPrenda>(_condiciones)); _mensaje = ok ? "Devolución registrada correctamente." : "El alquiler ya no está activo."; if (ok) _recepcion = null; await Cargar(); } catch { _mensaje = "No se pudo confirmar la devolución. Actualiza el listado antes de reintentar."; } finally { _ocupado = false; } }
+}

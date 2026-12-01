@@ -1,0 +1,200 @@
+@page "/login"
+@model AlquilerRopa.Pages.LoginModel
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0" />
+
+    <title>Iniciar sesión | Meredith Medina boutique</title>
+
+    <link rel="stylesheet" href="~/app.css" />
+    <link rel="stylesheet" href="~/login.css" />
+</head>
+
+<body class="login-body">
+
+    <main class="login-contenedor">
+
+        <!-- Panel decorativo -->
+        <section class="login-visual">
+
+            <div class="identidad">
+                <h1>Meredith Medina</h1>
+                <span>BOUTIQUE</span>
+            </div>
+
+            <div class="ilustracion-moda">
+
+                <svg viewBox="0 0 220 220"
+                     fill="none"
+                     aria-hidden="true">
+
+                    <circle cx="110" cy="108" r="93"
+                            stroke="#B99B65"
+                            stroke-opacity=".35" />
+
+                    <circle cx="110" cy="108" r="77"
+                            stroke="#B99B65"
+                            stroke-opacity=".2" />
+
+                    <g stroke="#D7BA8B"
+                       stroke-width="2.5"
+                       stroke-linecap="round">
+
+                        <path d="M26 192V35H194V192
+                                 M17 192H203
+                                 M26 46H194" />
+
+                        <path d="M70 46v10L46 72H94L70 56
+                                 M145 46v10L121 72H169L145 56" />
+
+                    </g>
+
+                    <path d="M55 68L70 79L85 68L90 98
+                             L78 115L109 178
+                             Q70 194 31 178
+                             L62 115L50 98Z"
+                          fill="#D7BCA6" />
+
+                    <path d="M62 115H78"
+                          stroke="#9E785C"
+                          stroke-width="4" />
+
+                    <path d="M131 68L145 80L159 68
+                             L171 95L158 115L185 175
+                             Q145 190 105 175
+                             L132 115L119 95Z"
+                          fill="#A87583" />
+
+                    <path d="M132 115H158"
+                          stroke="#E2C9A4"
+                          stroke-width="4" />
+
+                    <path d="M65 125L51 175
+                             M76 125L89 175
+                             M137 125L125 173
+                             M154 125L166 173"
+                          stroke="#FFFFFF"
+                          stroke-opacity=".25"
+                          stroke-width="1.5" />
+
+                </svg>
+
+            </div>
+
+            <h2>Tu boutique organizada.</h2>
+
+            <p>
+                Más tiempo para crear y atender
+                a tus clientes.
+            </p>
+
+        </section>
+
+        <!-- Formulario -->
+        <section class="login-formulario">
+
+            <div class="login-formulario-contenido">
+
+                <div class="login-bienvenida">
+
+                    <span class="login-etiqueta">
+                        PANEL ADMINISTRATIVO
+                    </span>
+
+                    <h2>¡Bienvenida!</h2>
+
+                    <p>
+                        Ingresa tus datos para acceder
+                        al sistema de gestión de tu boutique.
+                    </p>
+
+                </div>
+
+                <form method="post" asp-antiforgery="true">
+
+                    <div class="login-campo">
+
+                        <label for="NombreUsuario">
+                            Usuario
+                        </label>
+
+                        <input type="text"
+                               id="NombreUsuario"
+                               name="NombreUsuario"
+                               value="@Model.NombreUsuario"
+                               placeholder="Escribe tu usuario"
+                               autocomplete="username"
+                               autofocus
+                               required />
+
+                    </div>
+
+                    <div class="login-campo">
+
+                        <label for="Password">
+                            Contraseña
+                        </label>
+
+                        <input type="password"
+                               id="Password"
+                               name="Password"
+                               placeholder="Escribe tu contraseña"
+                               autocomplete="current-password"
+                               required />
+
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(Model.Error))
+                    {
+                        <div class="login-error" role="alert">
+                            @Model.Error
+                        </div>
+                    }
+
+                    <button type="submit"
+                            class="login-boton">
+
+                        Iniciar sesión
+
+                        <svg width="20"
+                             height="20"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2"
+                             aria-hidden="true">
+
+                            <path d="M5 12h14
+                                     M12 5l7 7-7 7" />
+
+                        </svg>
+
+                    </button>
+
+                </form>
+
+                <footer class="login-footer">
+
+                    <strong>Meredith Medina boutique</strong>
+
+                    <span>
+                        Sistema de gestión de prendas y alquileres
+                    </span>
+
+                </footer>
+
+            </div>
+
+        </section>
+
+    </main>
+
+</body>
+</html>

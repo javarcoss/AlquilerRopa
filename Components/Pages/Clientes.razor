@@ -1,0 +1,66 @@
+@page "/clientes"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject AlquilerService Servicio
+<PageTitle>Clientes | Meredith Medina boutique</PageTitle>
+<section class="mm-hero"><div><h1>Mis clientes</h1><p>Consulta los datos y movimientos de tus clientes en un solo lugar.</p></div><a class="boton boton-primario" href="/alquiler/nuevo">+ Nuevo alquiler</a></section>
+<div class="mov-stats">
+<button class="mov-stat" @onclick='() => Filtrar("todos")'><strong>@_clientes.Count</strong>Total de clientes</button>
+<button class="mov-stat" @onclick='() => Filtrar("activos")'><strong>@_clientes.Count(c => c.Activos > 0)</strong>Con alquileres activos</button>
+<button class="mov-stat mov-alert" @onclick='() => Filtrar("vencidos")'><strong>@_clientes.Count(c => c.Vencidos > 0)</strong>Con devoluciones atrasadas</button>
+</div>
+<div class="tarjeta mov-panel">
+<h2>Directorio de clientes</h2>
+<div class="mov-filtros"><div><label for="cli-buscar">Buscar cliente</label><input id="cli-buscar" @bind="_buscar" @bind:event="oninput" placeholder="Nombre, documento o teléfono" /></div><div><label for="cli-filtro">Mostrar</label><select id="cli-filtro" @bind="_filtro"><option value="todos">Todos los clientes</option><option value="activos">Con alquileres activos</option><option value="vencidos">Con devoluciones atrasadas</option><option value="reservas">Con reservas</option></select></div><button class="boton boton-outline" @onclick="Cargar" disabled="@_cargando">Actualizar</button></div>
+@if (_error != "") { <p role="alert">@_error</p> }
+else if (_cargando) { <p>Cargando clientes...</p> }
+else if (!Resultados.Any()) { <p>No hay clientes que coincidan con la búsqueda.</p> }
+else {
+<p>@Resultados.Count() clientes encontrados</p>
+<div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Cliente</th><th>Teléfono</th><th>Alquileres activos</th><th>Devoluciones atrasadas</th><th>Saldo registrado</th><th>Acciones</th></tr></thead><tbody>
+@foreach (var c in Resultados) {
+<tr @key="c.Clave"><td><strong>@c.Nombre</strong><br/><small>@c.Documento</small></td><td>@c.Telefono</td><td>@c.Activos</td><td>@c.Vencidos</td><td>@Dinero(c.Saldo)</td><td><button class="boton boton-outline boton-chico" @onclick="() => _detalle = c">Ver historial</button> @if (WhatsApp(c.Telefono) is string url) { <a class="boton boton-outline boton-chico" href="@url" target="_blank" rel="noopener noreferrer">WhatsApp</a> }</td></tr>
+}
+</tbody></table></div>
+}
+</div>
+@if (_detalle is not null) {
+<div class="tarjeta mov-panel"><div class="cabecera-seccion"><h2>Historial de @_detalle.Nombre</h2><button class="boton boton-outline" @onclick="() => _detalle = null">Cerrar historial</button></div>
+<p><strong>Documento:</strong> @_detalle.Documento · <strong>Teléfono:</strong> @_detalle.Telefono</p>
+<p><strong>Dirección:</strong> @_detalle.Direccion</p>
+<p><strong>Saldo registrado:</strong> @Dinero(_detalle.Saldo) · <strong>Prendas pendientes:</strong> @(_detalle.Movimientos.Where(Activo).Sum(a => a.Items.Count))</p>
+<p><small>El saldo se calcula con los abonos registrados; no incluye operaciones canceladas.</small></p>
+<div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Operación</th><th>Prendas</th><th>Entrega</th><th>Devolución prevista</th><th>Devolución real</th><th>Estado</th><th>Saldo</th></tr></thead><tbody>
+@foreach (var a in _detalle.Movimientos) {
+<tr @key="a.Id"><td>#@a.Id</td><td>@foreach (var i in a.Items) { <div>@i.Codigo — @i.NombrePrenda</div> }</td><td>@a.FechaAlquiler.ToString("dd/MM/yyyy")</td><td>@a.FechaDevolucionPactada.ToString("dd/MM/yyyy")</td><td>@(a.FechaDevolucionReal?.ToString("dd/MM/yyyy") ?? "—")</td><td>@EstadoTexto(a)</td><td>@(a.Estado == EstadoAlquiler.Cancelado ? "—" : Dinero(SaldoOperacion(a)))</td></tr>
+}
+</tbody></table></div><p><a href="/alquileres">Ir a alquileres y devoluciones</a> · <a href="/reservas">Ir a reservas</a></p></div>
+}
+@code {
+private List<ClienteResumen> _clientes = new();
+private ClienteResumen? _detalle;
+private string _buscar = "", _filtro = "todos", _error = "";
+private bool _cargando = true;
+private static bool Activo(Alquiler a) => a.Estado is EstadoAlquiler.Activo or EstadoAlquiler.Vencido;
+private static bool Vencido(Alquiler a) => Activo(a) && a.FechaDevolucionPactada.Date < DateTime.Today;
+private static decimal SaldoOperacion(Alquiler a) => Math.Max(0m, a.MontoTotal - a.Abono);
+private static string Dinero(decimal n) => n.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("es-CO"));
+private static string EstadoTexto(Alquiler a) => Vencido(a) ? "Vencido" : a.Estado.ToString();
+private static string Normal(string? s) => (s ?? "").Trim().ToUpperInvariant();
+private static string Digitos(string? s) => new string((s ?? "").Where(c => c >= '0' && c <= '9').ToArray());
+private static string? WhatsApp(string? s) { var n = Digitos(s); if (n.Length == 10 && n.StartsWith("3")) n = "57" + n; return n.Length == 12 && n.StartsWith("573") ? "https://wa.me/" + n : null; }
+private static string Clave(Alquiler a) { var doc = Normal(a.ClienteDocumento); if (doc != "") return "D:" + doc; var tel = Digitos(a.ClienteTelefono); if (tel.Length == 12 && tel.StartsWith("57")) tel = tel.Substring(2); return tel.Length >= 7 && Normal(a.ClienteNombre) != "" ? "T:" + tel + ":" + Normal(a.ClienteNombre) : "A:" + a.Id; }
+private IEnumerable<ClienteResumen> Resultados => _clientes.Where(c => (_filtro switch { "activos" => c.Activos > 0, "vencidos" => c.Vencidos > 0, "reservas" => c.Movimientos.Any(a => a.Estado == EstadoAlquiler.Reservado), _ => true }) && (Normal(c.Nombre).Contains(Normal(_buscar)) || Normal(c.Documento).Contains(Normal(_buscar)) || Normal(c.Telefono).Contains(Normal(_buscar)) || (Digitos(_buscar) != "" && Digitos(c.Telefono).Contains(Digitos(_buscar)))));
+private void Filtrar(string f) { _filtro = f; _buscar = ""; }
+protected override Task OnInitializedAsync() => Cargar();
+private async Task Cargar() { _cargando = true; _error = ""; try { var todos = await Servicio.ObtenerTodosAsync(); _clientes = todos.GroupBy(Clave).Select(g => new ClienteResumen(g.Key, g.OrderByDescending(a => a.Id).ToList())).OrderBy(c => c.Nombre).ToList(); if (_detalle is not null) _detalle = _clientes.FirstOrDefault(c => c.Clave == _detalle.Clave); } catch { _clientes.Clear(); _detalle = null; _error = "No se pudo cargar el directorio. Intenta actualizar."; } finally { _cargando = false; } }
+private sealed record ClienteResumen(string Clave, List<Alquiler> Movimientos) {
+public string Nombre => Movimientos[0].ClienteNombre;
+public string Documento => Movimientos.Select(a => a.ClienteDocumento).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "";
+public string Telefono => Movimientos.Select(a => a.ClienteTelefono).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "";
+public string Direccion => Movimientos.Select(a => a.ClienteDireccion).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "";
+public int Activos => Movimientos.Count(Activo);
+public int Vencidos => Movimientos.Count(Vencido);
+public decimal Saldo => Movimientos.Where(a => a.Estado != EstadoAlquiler.Cancelado).Sum(a => SaldoOperacion(a));
+}
+}

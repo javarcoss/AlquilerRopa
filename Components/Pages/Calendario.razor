@@ -1,0 +1,62 @@
+@page "/calendario"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject AlquilerService Servicio
+<PageTitle>Calendario | Meredith Medina boutique</PageTitle>
+<section class="mm-hero"><div><h1>Calendario de actividades</h1><p>Organiza las entregas y devoluciones de tu boutique.</p></div></section>
+<div class="tarjeta cal-panel">
+<div class="cal-toolbar"><a class="boton boton-primario" href="/reservas/nueva">+ Nueva reserva</a><button class="boton boton-outline" @onclick="Cargar" disabled="@cargando">Actualizar</button></div>
+@if (error != "") { <p role="alert">@error</p> }
+@if (cargando) { <p role="status">Cargando actividades...</p> }
+<div class="cal-toolbar"><button class="boton boton-outline" @onclick="() => Mover(-1)" disabled="@(mes.Year == 1 && mes.Month == 1)" aria-label="Mes anterior">‹</button><h2 class="cal-month">@mes.ToString("MMMM yyyy", Cultura)</h2><button class="boton boton-outline" @onclick="() => Mover(1)" disabled="@(mes.Year == 9999 && mes.Month == 12)" aria-label="Mes siguiente">›</button><button class="boton boton-outline" @onclick="Hoy">Hoy</button></div>
+<label for="cal-filtro">Mostrar actividades</label><select id="cal-filtro" @bind="filtro"><option value="Todos">Todas</option><option value="Entrega">Entregas</option><option value="Devolución">Devoluciones</option><option value="Vencida">Vencidas</option><option value="Entrega atrasada">Entregas atrasadas</option></select>
+<div class="cal-grid">
+@foreach(var nombre in Dias) { <div class="cal-week">@nombre</div> }
+@for(int i=0;i<((int)mes.DayOfWeek+6)%7;i++) { <div></div> }
+@for(int i=1;i<=DateTime.DaysInMonth(mes.Year,mes.Month);i++) {
+ var fecha = new DateTime(mes.Year,mes.Month,i); var lista = DelDia(fecha);
+ <button type="button" class="@(fecha == seleccionado ? "cal-day cal-selected" : "cal-day")" aria-pressed="@(fecha == seleccionado ? "true" : "false")" aria-label="@($"{fecha:dd/MM/yyyy}: {lista.Count} actividades")" @onclick="() => seleccionado = fecha"><strong>@i</strong>@if(fecha == DateTime.Today) { <small>Hoy</small> }<span class="cal-dots">@foreach(var grupo in lista.GroupBy(e=>e.Tipo)) { <span class="@Clase(grupo.Key)" title="@grupo.Key">@grupo.Count()</span> }</span></button>
+}
+</div>
+<div class="cal-legend"><span class="cal-entrega">Entrega</span><span class="cal-devolucion">Devolución</span><span class="cal-vencida">Vencida</span><span class="cal-atrasada">Entrega atrasada</span></div>
+<p><small>Las devoluciones vencidas se muestran en su fecha pactada; las entregas atrasadas requieren revisar la reserva.</small></p>
+</div>
+<div class="tarjeta cal-panel"><h2>Actividades del @seleccionado.ToString("dd/MM/yyyy")</h2>
+@if(!cargando && error == "" && DelDia(seleccionado).Count == 0) { <p>No hay actividades programadas para este día.</p> }
+@foreach(var e in DelDia(seleccionado)) {
+ <article class="cal-event"><div><span class="@Clase(e.Tipo)">@e.Tipo</span><h3>@e.Operacion.ClienteNombre</h3><p>@string.Join(", ", e.Operacion.Items.Select(i => i.Codigo + " — " + i.NombrePrenda))</p><small>Operación #@e.Operacion.Id · @e.Operacion.ClienteTelefono · @e.Operacion.Estado</small></div><a class="boton boton-outline" href="@(e.Operacion.Estado == EstadoAlquiler.Reservado ? "/reservas" : "/alquileres")">Ver @(e.Operacion.Estado == EstadoAlquiler.Reservado ? "reservas" : "alquileres")</a></article>
+}
+</div>
+<div class="tarjeta cal-panel"><h2>Pendientes atrasados (todos los meses)</h2>
+@if(!cargando && error == "" && !eventos.Any(e=>e.Tipo is "Vencida" or "Entrega atrasada")) { <p>No hay actividades atrasadas.</p> }
+@foreach(var e in eventos.Where(e=>e.Tipo is "Vencida" or "Entrega atrasada").OrderBy(e=>e.Fecha)) { <div class="cal-event"><div><span class="@Clase(e.Tipo)">@e.Tipo</span><p>@e.Operacion.ClienteNombre · @e.Fecha.ToString("dd/MM/yyyy") · #@e.Operacion.Id</p></div><button class="boton boton-outline" @onclick="() => Ir(e.Fecha)">Ver día</button></div> }
+</div>
+@code {
+ private static readonly System.Globalization.CultureInfo Cultura = System.Globalization.CultureInfo.GetCultureInfo("es-CO");
+ private static readonly string[] Dias = { "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom" };
+ private DateTime mes = new(DateTime.Today.Year, DateTime.Today.Month, 1), seleccionado = DateTime.Today;
+ private string filtro = "Todos", error = "";
+ private bool cargando;
+ private sealed record Evento(DateTime Fecha, string Tipo, Alquiler Operacion);
+ private List<Evento> eventos = new();
+ protected override Task OnInitializedAsync() => Cargar();
+ private async Task Cargar() {
+  cargando=true; error=""; eventos.Clear();
+  try {
+   var lista=await Servicio.ObtenerTodosAsync(); var hoy=DateTime.Today;
+   foreach(var a in lista) {
+    if(a.Estado == EstadoAlquiler.Reservado) {
+     eventos.Add(new(a.FechaAlquiler.Date,a.FechaAlquiler.Date<hoy?"Entrega atrasada":"Entrega",a));
+     eventos.Add(new(a.FechaDevolucionPactada.Date,"Devolución",a));
+    } else if(a.Estado is EstadoAlquiler.Activo or EstadoAlquiler.Vencido) {
+     eventos.Add(new(a.FechaDevolucionPactada.Date,a.FechaDevolucionPactada.Date<hoy?"Vencida":"Devolución",a));
+    }
+   }
+  } catch { eventos.Clear(); error="No se pudieron cargar las actividades. Presiona Actualizar para intentar nuevamente."; } finally { cargando=false; }
+ }
+ private List<Evento> DelDia(DateTime fecha) => eventos.Where(e=>e.Fecha==fecha.Date && (filtro=="Todos" || e.Tipo==filtro)).OrderBy(e=>e.Tipo).ThenBy(e=>e.Operacion.ClienteNombre).ToList();
+ private void Mover(int n) { mes=mes.AddMonths(n); seleccionado=mes; }
+ private void Hoy() => Ir(DateTime.Today);
+ private void Ir(DateTime fecha) { mes=new(fecha.Year,fecha.Month,1); seleccionado=fecha.Date; filtro="Todos"; }
+ private static string Clase(string tipo) => tipo switch { "Entrega"=>"cal-entrega", "Devolución"=>"cal-devolucion", "Vencida"=>"cal-vencida", _=>"cal-atrasada" };
+}

@@ -1,0 +1,47 @@
+@page "/reservas"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject AlquilerService Servicio
+@inject AuthenticationStateProvider AuthProvider
+<PageTitle>Reservas | Meredith Medina boutique</PageTitle>
+<section class="mm-hero"><div><h1>Reservas y disponibilidad</h1><p>Consulta las fechas y organiza las próximas entregas.</p></div></section>
+<div class="tarjeta">
+    <div class="cabecera-seccion"><h2>Próximas reservas</h2><a class="boton boton-primario" href="/reservas/nueva">+ Nueva reserva</a></div>
+    <p><a class="boton boton-outline" href="/reservas/nueva">Consultar disponibilidad</a></p>
+    @if (!string.IsNullOrEmpty(_mensaje)) { <p role="status">@_mensaje</p> }
+    @if (_cargando) { <p>Cargando...</p> }
+    else if (_reservas.Count == 0) { <div class="vacio">No hay reservas pendientes.</div> }
+    else {
+        <div class="mm-table-wrap"><table class="tabla-datos"><thead><tr><th>Cliente</th><th>Prendas</th><th>Entrega</th><th>Devolución</th><th>Acciones</th></tr></thead><tbody>
+        @foreach (var a in _reservas) {
+            <tr><td>@a.ClienteNombre<br />@a.ClienteTelefono</td><td>@string.Join(", ", a.Items.Select(i => i.Codigo + " - " + i.NombrePrenda))</td><td>@a.FechaAlquiler.ToString("dd/MM/yyyy")</td><td>@a.FechaDevolucionPactada.ToString("dd/MM/yyyy")</td><td>
+                <button class="boton boton-primario boton-chico" disabled="@(a.FechaAlquiler.Date != DateTime.Today || _ocupado)" @onclick="() => Pedir(a, true)">Entregar</button>
+                <button class="boton boton-outline boton-chico" disabled="@_ocupado" @onclick="() => Pedir(a, false)">Cancelar reserva</button>
+            </td></tr>
+        }
+        </tbody></table></div>
+    }
+    <p>La entrega se habilita el día reservado. Si cambia la fecha, cancela y crea otra reserva.</p>
+</div>
+<ModalConfirmacion @ref="_modal" UsuarioId="_usuarioId" Titulo="@_titulo" Descripcion="@_descripcion" OnConfirmado="Confirmar" />
+@code {
+    private List<Alquiler> _reservas = new();
+    private bool _cargando = true, _ocupado, _entregar;
+    private int _usuarioId, _id;
+    private string _titulo = "", _descripcion = "", _mensaje = "";
+    private ModalConfirmacion? _modal;
+    protected override async Task OnInitializedAsync() {
+        var auth = await AuthProvider.GetAuthenticationStateAsync();
+        int.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _usuarioId);
+        await Cargar();
+    }
+    private async Task Cargar() { _reservas = await Servicio.ObtenerReservasAsync(); _cargando = false; }
+    private void Pedir(Alquiler a, bool entregar) { _id = a.Id; _entregar = entregar; _titulo = entregar ? "Confirmar entrega" : "Cancelar reserva"; _descripcion = $"Confirma la operación para {a.ClienteNombre}."; _modal?.Abrir(); }
+    private async Task Confirmar() {
+        if (_ocupado) return; _ocupado = true;
+        try { var ok = _entregar ? await Servicio.EntregarReservaAsync(_id) : await Servicio.CancelarReservaAsync(_id); _mensaje = ok ? "Operación completada." : "La reserva ya cambió de estado."; await Cargar(); }
+        catch (InvalidOperationException ex) { _mensaje = ex.Message; }
+        catch (Exception) { _mensaje = "No se pudo completar la operación. Actualiza el listado."; }
+        finally { _ocupado = false; }
+    }
+}

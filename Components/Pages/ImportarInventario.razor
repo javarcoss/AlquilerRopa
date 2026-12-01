@@ -1,0 +1,99 @@
+@page "/inventario/importar"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using ClosedXML.Excel
+@using Microsoft.EntityFrameworkCore
+@using AlquilerRopa.Data
+@inject IDbContextFactory<ApplicationDbContext> Factory
+@inject AuthenticationStateProvider AuthProvider
+
+<PageTitle>Importar inventario</PageTitle>
+<section class="inventario-boutique">
+<div class="inv-hero"><div><h1>Importar prendas desde Excel</h1><p>Agrega muchas prendas en una sola operación.</p></div></div>
+<div class="tarjeta" style="margin-top:20px">
+<a href="/inventario">Volver al inventario</a>
+<h2>1. Prepara tu archivo</h2>
+<p>Usa un archivo .xlsx con estas columnas en la primera fila, en este orden:</p>
+<p><strong>Nombre | Categoría | Talla | Tipo | Color | PrecioAlquiler | Descripción</strong></p>
+<p>Una fila por prenda física. Nombre, categoría y precio son obligatorios. Todas se registrarán como disponibles.</p>
+<a class="boton boton-outline" href="/plantilla-inventario.xlsx" download>Descargar plantilla</a>
+<h2>2. Selecciona el archivo</h2>
+<InputFile OnChange="Leer" accept=".xlsx" disabled="@ocupado" @key="version" />
+@if (mensaje != "") { <p role="status">@mensaje</p> }
+@if (errores.Count > 0) { <div class="mensaje-error"><strong>Corrige estos errores y vuelve a cargar el archivo:</strong><ul>@foreach(var error in errores.Take(30)){<li>@error</li>}</ul><p>Total de errores: @errores.Count</p></div> }
+@if (filas.Count > 0 && errores.Count == 0)
+{
+<h2>3. Revisa y confirma</h2>
+<p>@filas.Count prendas listas. Vista previa de las primeras 10. No vuelvas a importar un archivo ya guardado: cada fila crea una prenda nueva.</p>
+<div class="inv-table-scroll"><table class="tabla-datos"><thead><tr><th>Nombre</th><th>Categoría</th><th>Talla</th><th>Precio</th></tr></thead><tbody>
+@foreach(var f in filas.Take(10)){<tr><td>@f.Prenda.Nombre</td><td>@f.Categoria</td><td>@f.Prenda.Talla</td><td>@f.Prenda.PrecioAlquiler.ToString("N2")</td></tr>}
+</tbody></table></div>
+<button class="boton boton-primario" disabled="@ocupado" @onclick="PedirConfirmacion">Confirmar importación</button>
+}
+</div></section>
+<ModalConfirmacion @ref="modal" UsuarioId="usuarioId" Titulo="Confirmar importación" Descripcion="Ingresa tu contraseña de confirmación para guardar las prendas." OnConfirmado="Guardar" />
+@code {
+    private record Fila(Prenda Prenda, string Categoria);
+    private List<Fila> filas = new();
+    private List<string> errores = new();
+    private string mensaje = "";
+    private bool ocupado;
+    private int version, usuarioId;
+    private ModalConfirmacion? modal;
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthProvider.GetAuthenticationStateAsync();
+        int.TryParse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out usuarioId);
+    }
+    private void PedirConfirmacion() { if (!ocupado && filas.Count > 0 && errores.Count == 0) modal?.Abrir(); }
+    private async Task Leer(InputFileChangeEventArgs e)
+    {
+        if (ocupado) return;
+        ocupado = true; filas.Clear(); errores.Clear(); mensaje = "";
+        try {
+            if (!e.File.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Selecciona un archivo .xlsx.");
+            using var ms = new MemoryStream();
+            await using var stream = e.File.OpenReadStream(5 * 1024 * 1024);
+            await stream.CopyToAsync(ms); ms.Position = 0;
+            using var libro = new XLWorkbook(ms);
+            var hoja = libro.Worksheet(1);
+            var encabezados = new[] {"Nombre", "Categoría", "Talla", "Tipo", "Color", "PrecioAlquiler", "Descripción"};
+            for (int c = 1; c <= 7; c++) if (!string.Equals(hoja.Cell(1,c).GetString().Trim(), encabezados[c-1], StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Los encabezados no coinciden con la plantilla.");
+            int ultima = hoja.LastRowUsed()?.RowNumber() ?? 1;
+            if (ultima > 5001) throw new InvalidOperationException("Máximo 5000 prendas por archivo.");
+            for (int r = 2; r <= ultima; r++) {
+                string Texto(int c) => hoja.Cell(r,c).GetFormattedString().Trim();
+                if (Enumerable.Range(1,7).All(c => hoja.Cell(r,c).IsEmpty())) continue;
+                var nombre = Texto(1); var categoria = Texto(2);
+                if (nombre.Length == 0 || categoria.Length == 0 || categoria.Length > 150 || !hoja.Cell(r,6).TryGetValue<decimal>(out var precio) || precio < 0 || precio > 9999999999.99m || decimal.Round(precio,2) != precio) { errores.Add($"Fila {r}: revisa nombre, categoría y precio numérico (máximo dos decimales)."); continue; }
+                filas.Add(new(new Prenda { Nombre=nombre, Talla=Texto(3), Tipo=Texto(4), Color=Texto(5), PrecioAlquiler=precio, Descripcion=Texto(7), Estado=EstadoPrenda.Disponible }, categoria));
+            }
+            mensaje = filas.Count == 0 ? "No hay prendas válidas en el archivo." : $"Se encontraron {filas.Count} prendas válidas.";
+        } catch(Exception ex) { filas.Clear(); errores.Add(ex is InvalidOperationException ? ex.Message : "No se pudo leer el archivo. Comprueba el formato y el límite de 5 MB."); }
+        finally { ocupado=false; }
+    }
+    private async Task Guardar()
+    {
+        if (ocupado || filas.Count == 0 || errores.Count != 0) return;
+        ocupado=true;
+        try {
+            await using var db = await Factory.CreateDbContextAsync();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var categorias = await db.Categorias.ToListAsync();
+            var siguienteCodigo = (await db.Prendas
+                .MaxAsync(p => (int?)p.Id) ?? 0) + 1;
+            foreach(var f in filas) {
+                var cat = categorias.FirstOrDefault(c => string.Equals(c.Nombre,f.Categoria,StringComparison.OrdinalIgnoreCase));
+                if (cat is null) { cat=new Categoria { Nombre=f.Categoria }; db.Categorias.Add(cat); await db.SaveChangesAsync(); categorias.Add(cat); }
+                f.Prenda.CategoriaId=cat.Id;
+                f.Prenda.Codigo = $"PR-{siguienteCodigo:D4}";
+                siguienteCodigo++;
+                f.Prenda.FechaRegistro=DateTime.Now;
+                db.Prendas.Add(f.Prenda);
+            }
+            await db.SaveChangesAsync(); await tx.CommitAsync();
+            mensaje=$"Importación completada: {filas.Count} prendas guardadas."; filas.Clear(); version++;
+        } catch { mensaje="No se pudo completar la importación. No se confirmó el lote. Revisa el inventario antes de volver a intentarlo."; filas.Clear(); version++; }
+        finally { ocupado=false; }
+    }
+}

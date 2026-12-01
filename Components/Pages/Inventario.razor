@@ -1,0 +1,383 @@
+@page "/inventario"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject PrendaService PrendaService
+@inject CategoriaService CategoriaService
+@inject AuthenticationStateProvider AuthProvider
+
+<PageTitle>Inventario · Meredith Medina boutique</PageTitle>
+
+<section class="inventario-boutique">
+<div class="inv-hero">
+    <div><span class="inv-kicker">MEREDITH MEDINA BOUTIQUE</span>
+    <h1>Mis prendas</h1><p>Consulta, registra y organiza las prendas de tu boutique.</p></div>
+    <svg viewBox="0 0 120 90" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 80V10H108V80M5 80H115M12 20H108M60 20v10L32 48H88L60 30"/><path d="M43 45l17 10 17-10 5 16-12 8 10 12H40l10-12-12-8z" fill="#d7bca6" stroke="none"/></svg>
+</div>
+<div class="inv-toolbar">
+    <div><h2>Inventario de prendas</h2><p>Busca por nombre, código, tipo o color.</p></div>
+    <div class="inv-actions">
+        <a class="boton boton-outline" href="/inventario/importar">Importar Excel</a>
+        <button class="boton boton-outline" @onclick="AbrirModalCategoria">+ Nueva categoría</button>
+        <button class="boton boton-primario" @onclick="AbrirModalNuevaPrenda">+ Registrar prenda</button>
+    </div>
+</div>
+<div class="tarjeta">
+    <div class="barra-filtros">
+        <div class="campo-formulario">
+            <label>Buscar</label>
+            <input type="text" @bind="_filtroTexto" @bind:event="oninput" placeholder="Nombre, código, tipo, color..." @bind:after="AplicarFiltros" />
+        </div>
+        <div class="campo-formulario">
+            <label>Categoría</label>
+            <select @bind="_filtroCategoriaId" @bind:after="AplicarFiltros">
+                <option value="0">Todas</option>
+                @foreach (var c in _categorias)
+                {
+                    <option value="@c.Id">@c.Nombre</option>
+                }
+            </select>
+        </div>
+        <div class="campo-formulario">
+            <label>Estado</label>
+            <select @bind="_filtroEstado" @bind:after="AplicarFiltros">
+                <option value="">Todos</option>
+                <option value="Disponible">Disponible</option>
+                <option value="Alquilada">Alquilada</option>
+                <option value="Mantenimiento">Mantenimiento</option>
+                <option value="Limpieza">En limpieza</option>
+                <option value="Reparacion">En reparación</option>
+            </select>
+        </div>
+        <div class="campo-formulario">
+            <label>Talla</label>
+            <input type="text" @bind="_filtroTalla" @bind:event="oninput" placeholder="Ej: M, 32..." @bind:after="AplicarFiltros" />
+        </div>
+    </div>
+
+    <div class="inv-results"><span>@_prendas.Count prendas encontradas</span><button class="boton boton-outline" @onclick="LimpiarFiltros">Limpiar filtros</button></div>
+
+    @if (_cargando)
+    {
+        <p>Cargando prendas...</p>
+    }
+    else if (_prendas.Count == 0)
+    {
+        <div class="vacio">
+            <div class="inv-empty-icon" aria-hidden="true">—</div>
+            No se encontraron prendas con esos filtros.
+        </div>
+    }
+    else
+    {
+        <div class="inv-table-scroll"><table class="tabla-datos">
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Nombre</th>
+                    <th>Categoría</th>
+                    <th>Tipo</th>
+                    <th>Talla</th>
+                    <th>Color</th>
+                    <th>Precio</th>
+                    <th>Estado</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in _prendas.Skip((_pagina - 1) * TamanoPagina).Take(TamanoPagina))
+                {
+                    <tr>
+                        <td>@p.Codigo</td>
+                        <td>@p.Nombre</td>
+                        <td>@NombreCategoria(p.CategoriaId)</td>
+                        <td>@p.Tipo</td>
+                        <td>@p.Talla</td>
+                        <td>@p.Color</td>
+                        <td>$@p.PrecioAlquiler.ToString("N2")</td>
+                        <td><span class="insignia insignia-@p.Estado.ToString().ToLower()">@p.Estado</span></td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            <button class="boton boton-outline boton-chico" @onclick="() => AbrirModalEditar(p)">Editar</button>
+                            <button class="boton boton-peligro boton-chico" @onclick="() => PedirEliminar(p)">Eliminar</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table></div>
+        <div class="inv-pagination">
+            <span>Página @_pagina de @TotalPaginas</span>
+            <div class="inv-actions">
+        <a class="boton boton-outline" href="/inventario/importar">Importar Excel</a>
+                <button class="boton boton-outline" disabled="@(_pagina <= 1)" @onclick="PaginaAnterior">Anterior</button>
+                <button class="boton boton-outline" disabled="@(_pagina >= TotalPaginas)" @onclick="PaginaSiguiente">Siguiente</button>
+            </div>
+        </div>
+    }
+</div>
+
+</section>
+
+@* --------- Modal crear/editar categoría --------- *@
+@if (_mostrarModalCategoria)
+{
+    <div class="fondo-modal">
+        <div class="caja-modal">
+            <h3>Nueva categoría</h3>
+            <p class="descripcion-modal">Crea una categoría personalizada (ej: camisas, vestidos de matrimonio, quinceañero, etc.)</p>
+            <div class="campo-formulario">
+                <label>Nombre de la categoría</label>
+                <input type="text" @bind="_nombreNuevaCategoria" placeholder="Ej: Vestidos de quinceañero" />
+            </div>
+            @if (!string.IsNullOrEmpty(_errorCategoria))
+            {
+                <p class="mensaje-error">@_errorCategoria</p>
+            }
+            <div class="acciones-modal">
+                <button class="boton boton-outline" @onclick="() => _mostrarModalCategoria = false">Cancelar</button>
+                <button class="boton boton-primario" @onclick="GuardarCategoria">Guardar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* --------- Modal crear/editar prenda --------- *@
+@if (_mostrarModalPrenda)
+{
+    <div class="fondo-modal">
+        <div class="caja-modal" style="max-width:480px;">
+            <h3>@(_prendaEnEdicion.Id == 0 ? "Nueva prenda" : "Editar prenda")</h3>
+
+            <div class="fila-formulario">
+                <div class="campo-formulario">
+                    <label>Nombre</label>
+                    <input type="text" @bind="_prendaEnEdicion.Nombre" />
+                </div>
+                <div class="campo-formulario">
+                    <label>Categoría</label>
+                    <select @bind="_prendaEnEdicion.CategoriaId">
+                        <option value="0">-- Selecciona --</option>
+                        @foreach (var c in _categorias)
+                        {
+                            <option value="@c.Id">@c.Nombre</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="fila-formulario">
+                <div class="campo-formulario">
+                    <label>Tipo / subtipo</label>
+                    <input type="text" @bind="_prendaEnEdicion.Tipo" placeholder="Ej: Vestido de novia" />
+                </div>
+                <div class="campo-formulario">
+                    <label>Talla</label>
+                    <input type="text" @bind="_prendaEnEdicion.Talla" placeholder="Ej: M, 32, 8..." />
+                </div>
+            </div>
+
+            <div class="fila-formulario">
+                <div class="campo-formulario">
+                    <label>Color</label>
+                    <input type="text" @bind="_prendaEnEdicion.Color" />
+                </div>
+                <div class="campo-formulario">
+                    <label>Precio de alquiler</label>
+                    <input type="number" step="0.01" @bind="_prendaEnEdicion.PrecioAlquiler" />
+                </div>
+            </div>
+
+            <div class="campo-formulario">
+                <label>Estado</label>
+                <select @bind="_prendaEnEdicion.Estado" disabled>
+                    <option value="Disponible">Disponible</option>
+                    <option value="Alquilada">Alquilada</option>
+                    <option value="Mantenimiento">Mantenimiento</option>
+                    <option value="Limpieza">En limpieza</option><option value="Reparacion">En reparación</option>
+                </select>
+                <small>Gestiona el estado desde Mantenimiento o Alquileres.</small>
+            </div>
+
+            <div class="campo-formulario">
+                <label>Descripción</label>
+                <textarea rows="2" @bind="_prendaEnEdicion.Descripcion"></textarea>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_errorPrenda))
+            {
+                <p class="mensaje-error">@_errorPrenda</p>
+            }
+
+            <div class="acciones-modal">
+                <button class="boton boton-outline" @onclick="() => _mostrarModalPrenda = false">Cancelar</button>
+                <button class="boton boton-primario" @onclick="ValidarAntesDeGuardarPrenda">Guardar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* Confirmación con contraseña: se usa tanto para guardar/crear una prenda como para eliminarla *@
+<ModalConfirmacion @ref="_modalConfirmacion" UsuarioId="_usuarioId"
+                    Titulo="@_tituloConfirmacion" Descripcion="@_descripcionConfirmacion"
+                    OnConfirmado="EjecutarAccionConfirmada" />
+
+@code {
+    private List<Prenda> _prendas = new();
+    private List<Categoria> _categorias = new();
+    private bool _cargando = true;
+    private int _usuarioId;
+    private const int TamanoPagina = 25;
+    private int _pagina = 1;
+    private int _versionFiltro;
+    private int TotalPaginas => Math.Max(1, (int)Math.Ceiling(_prendas.Count / (double)TamanoPagina));
+    private void PaginaAnterior() { if (_pagina > 1) _pagina--; }
+    private void PaginaSiguiente() { if (_pagina < TotalPaginas) _pagina++; }
+    private async Task LimpiarFiltros()
+    {
+        _filtroTexto = ""; _filtroCategoriaId = 0; _filtroEstado = ""; _filtroTalla = "";
+        await AplicarFiltros();
+    }
+
+    // Filtros
+    private string _filtroTexto = "";
+    private int _filtroCategoriaId = 0;
+    private string _filtroEstado = "";
+    private string _filtroTalla = "";
+
+    // Modal categoría
+    private bool _mostrarModalCategoria;
+    private string _nombreNuevaCategoria = "";
+    private string? _errorCategoria;
+
+    // Modal prenda
+    private bool _mostrarModalPrenda;
+    private Prenda _prendaEnEdicion = new();
+    private string? _errorPrenda;
+
+    // Confirmación
+    private ModalConfirmacion? _modalConfirmacion;
+    private string _tituloConfirmacion = "";
+    private string _descripcionConfirmacion = "";
+    private Func<Task>? _accionPendiente;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarUsuarioActualAsync();
+        _categorias = await CategoriaService.ObtenerTodasAsync();
+        await AplicarFiltros();
+    }
+
+    private async Task CargarUsuarioActualAsync()
+    {
+        var estado = await AuthProvider.GetAuthenticationStateAsync();
+        var idTexto = estado.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        _usuarioId = int.TryParse(idTexto, out var id) ? id : 0;
+    }
+
+    private string NombreCategoria(int categoriaId) => _categorias.FirstOrDefault(c => c.Id == categoriaId)?.Nombre ?? "Sin categoría";
+
+    private async Task AplicarFiltros()
+    {
+        _pagina = 1;
+        _cargando = true;
+        EstadoPrenda? estado = string.IsNullOrEmpty(_filtroEstado) ? null : Enum.Parse<EstadoPrenda>(_filtroEstado);
+        var solicitud = ++_versionFiltro;
+        var resultado = await PrendaService.BuscarAsync(_filtroTexto, _filtroCategoriaId, estado, _filtroTalla);
+        if (solicitud != _versionFiltro) return;
+        _prendas = resultado;
+        _cargando = false;
+    }
+
+    // --- Categorías ---
+
+    private void AbrirModalCategoria()
+    {
+        _nombreNuevaCategoria = "";
+        _errorCategoria = null;
+        _mostrarModalCategoria = true;
+    }
+
+    private async Task GuardarCategoria()
+    {
+        var (ok, mensaje) = await CategoriaService.CrearAsync(_nombreNuevaCategoria);
+        if (!ok)
+        {
+            _errorCategoria = mensaje;
+            return;
+        }
+
+        _categorias = await CategoriaService.ObtenerTodasAsync();
+        _mostrarModalCategoria = false;
+    }
+
+    // --- Prendas ---
+
+    private void AbrirModalNuevaPrenda()
+    {
+        _prendaEnEdicion = new Prenda();
+        _errorPrenda = null;
+        _mostrarModalPrenda = true;
+    }
+
+    private void AbrirModalEditar(Prenda p)
+    {
+        _prendaEnEdicion = new Prenda
+        {
+            Id = p.Id, Codigo = p.Codigo, Nombre = p.Nombre, CategoriaId = p.CategoriaId,
+            Talla = p.Talla, Tipo = p.Tipo, Color = p.Color, Descripcion = p.Descripcion,
+            PrecioAlquiler = p.PrecioAlquiler, Estado = p.Estado, FechaRegistro = p.FechaRegistro
+        };
+        _errorPrenda = null;
+        _mostrarModalPrenda = true;
+    }
+
+    private void ValidarAntesDeGuardarPrenda()
+    {
+        if (string.IsNullOrWhiteSpace(_prendaEnEdicion.Nombre) || _prendaEnEdicion.CategoriaId == 0)
+        {
+            _errorPrenda = "El nombre y la categoría son obligatorios.";
+            return;
+        }
+
+        _mostrarModalPrenda = false;
+
+        // Crear o editar una prenda requiere la contraseña de confirmación.
+        _tituloConfirmacion = _prendaEnEdicion.Id == 0 ? "Confirmar creación de prenda" : "Confirmar cambios de la prenda";
+        _descripcionConfirmacion = "Ingresa la contraseña de confirmación para guardar los datos de esta prenda.";
+        _accionPendiente = GuardarPrendaConfirmadaAsync;
+        _modalConfirmacion?.Abrir();
+    }
+
+    private async Task GuardarPrendaConfirmadaAsync()
+    {
+        if (_prendaEnEdicion.Id == 0)
+        {
+            await PrendaService.CrearAsync(_prendaEnEdicion);
+        }
+        else
+        {
+            await PrendaService.ActualizarAsync(_prendaEnEdicion);
+        }
+
+        await AplicarFiltros();
+    }
+
+    private void PedirEliminar(Prenda p)
+    {
+        _tituloConfirmacion = "Confirmar eliminación";
+        _descripcionConfirmacion = $"Vas a eliminar \"{p.Nombre}\" ({p.Codigo}). Esta acción no se puede deshacer.";
+        _accionPendiente = async () =>
+        {
+            await PrendaService.EliminarAsync(p.Id);
+            await AplicarFiltros();
+        };
+        _modalConfirmacion?.Abrir();
+    }
+
+    private async Task EjecutarAccionConfirmada()
+    {
+        if (_accionPendiente is not null)
+        {
+            await _accionPendiente();
+            _accionPendiente = null;
+        }
+    }
+}
